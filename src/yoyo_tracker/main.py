@@ -6,7 +6,7 @@ import time
 import threading
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-MODEL_PATH = PROJECT_ROOT / "models" / "model.task"
+MODEL_PATH = PROJECT_ROOT / "models" / "hand_landmarker.task"
 
 drawing_utils = mp.tasks.vision.drawing_utils
 hand_connections = mp.tasks.vision.HandLandmarksConnections.HAND_CONNECTIONS
@@ -44,7 +44,7 @@ def main() -> None:
 
     # mediapipe setup
     options = HandLandmarkerOptions(
-        base_options=BaseOptions(model_asset_path=r"C:\Users\three\Documents\Projects\yoyo-tracker\models\hand_landmarker.task"),
+        base_options=BaseOptions(model_asset_path=str(MODEL_PATH)),
         running_mode=VisionRunningMode.LIVE_STREAM,
         num_hands=2,
         result_callback=on_result)
