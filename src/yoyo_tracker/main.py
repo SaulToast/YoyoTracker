@@ -6,6 +6,8 @@ import time
 import cv2 as cv
 import mediapipe as mp
 
+from yoyo_tracker.yoyo import ColorControls, YoyoTracker
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 MODEL_PATH = PROJECT_ROOT / "models" / "hand_landmarker.task"
 PALM_INDICES = (0, 5, 9, 13, 17)  # Wrist and the four finger bases.
@@ -58,7 +60,7 @@ def palm_positions(result):
     return palms
 
 
-def draw_overlay(frame, observation, now_ms, fps):
+def draw_overlay(frame, observation, now_ms, fps, yoyo=None):
     age = None if observation is None else max(0, now_ms - observation.timestamp_ms)
     fresh = age is not None and age <= MAX_RESULT_AGE_MS
     palms = {}
@@ -83,6 +85,13 @@ def draw_overlay(frame, observation, now_ms, fps):
     lines = [f"Capture FPS: {fps:.1f} | Hand age: {status}",
              " | ".join(f"{label}: {'tracked' if label in palms else 'missing'}"
                         for label in ("Left", "Right"))]
+    if yoyo is not None:
+        lines.append("Yo-yo: " + ("tracked" if yoyo.center is not None else "missing"))
+        if yoyo.center is not None:
+            x, y = yoyo.center
+            point = (width - 1 - round(x), round(y))
+            cv.circle(frame, point, max(2, round(yoyo.radius)), (255, 0, 255), 2)
+            cv.circle(frame, point, 3, (255, 0, 255), -1)
     for row, text in enumerate(lines):
         cv.putText(frame, text, (10, 25 + row * 25), cv.FONT_HERSHEY_SIMPLEX,
                    0.55, (0, 255, 0), 1)
@@ -103,6 +112,10 @@ def main() -> None:
         if not camera.isOpened():
             raise RuntimeError("Could not open camera 0")
         with mp.tasks.vision.HandLandmarker.create_from_options(options) as landmarker:
+            tracker = YoyoTracker()
+            controls = ColorControls()
+            cv.namedWindow("YoYo Tracker", cv.WINDOW_AUTOSIZE)
+            cv.setMouseCallback("YoYo Tracker", controls.on_mouse)
             start = time.perf_counter()
             fps_start, frame_count, fps = start, 0, 0.0
             last_timestamp = -1
@@ -119,10 +132,18 @@ def main() -> None:
                     fps_start, frame_count = captured, 0
                 rgb = cv.cvtColor(frame, cv.COLOR_BGR2RGB)
                 landmarker.detect_async(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), timestamp)
+                settings = controls.read()
+                yoyo, mask = tracker.update(frame, timestamp, settings)
+                controls.set_preview(frame)
                 now_ms = int((time.perf_counter() - start) * 1000)
-                display = draw_overlay(frame, results.snapshot(), now_ms, fps)
+                display = draw_overlay(frame, results.snapshot(), now_ms, fps, yoyo)
+                controls.draw_swatch(display, settings)
                 cv.imshow("YoYo Tracker", display)
-                if cv.waitKey(1) & 0xFF == ord("q"):
+                cv.imshow(controls.window, cv.flip(mask, 1))
+                key = cv.waitKey(1) & 0xFF
+                if key == ord("r"):
+                    tracker.reset()
+                if key == ord("q"):
                     break
     finally:
         camera.release()
