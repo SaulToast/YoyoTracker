@@ -3,6 +3,7 @@ import numpy as np
 import mediapipe as mp
 from pathlib import Path
 import time
+import threading
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 MODEL_PATH = PROJECT_ROOT / "models" / "model.task"
@@ -26,10 +27,14 @@ def draw_hand_landmarks(frame, result):
     return frame
 
 latest_result = None
+result_lock = threading.Lock()
+
 def on_result(result: HandLandmarkerResult, output_image: mp.Image, timestamp_ms: int): # type: ignore
     """callback for hand detect async"""
     global latest_result
-    latest_result = result
+
+    with result_lock:
+        latest_result = result
 
 
 def main() -> None:
@@ -41,12 +46,16 @@ def main() -> None:
     options = HandLandmarkerOptions(
         base_options=BaseOptions(model_asset_path=r"C:\Users\three\Documents\Projects\yoyo-tracker\models\hand_landmarker.task"),
         running_mode=VisionRunningMode.LIVE_STREAM,
+        num_hands=2,
         result_callback=on_result)
 
     # opencv capture setup
     camera = cv.VideoCapture(0)
     if not camera.isOpened():
         raise RuntimeError("could not open camera")
+
+    # camera.set(cv.CAP_PROP_FRAME_WIDTH,1920)
+    # camera.set(cv.CAP_PROP_FRAME_HEIGHT,1080)
     
     # frame processing loop
     with HandLandmarker.create_from_options(options) as landmarker:
